@@ -41,6 +41,10 @@ body{background:#5C2B3E url(data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2
 .st{position:absolute;left:44%;top:30%;color:#f2c14e;text-shadow:0 0 8px #fff;animation:burst 2.4s ease-out forwards;pointer-events:none}
 @keyframes burst{to{transform:translate(var(--dx),var(--dy)) rotate(540deg) scale(1.3);opacity:0}}
 .gan{font-size:clamp(28px,6vw,56px);margin:6px}.gan .sym{margin-right:10px}.gan img{width:72px!important;height:72px!important}
+select{font:inherit;width:100%;padding:10px;border-radius:10px;margin:6px 0}
+input[type=radio]{width:auto;margin:0 10px 0 0;accent-color:#2f6b45;transform:scale(1.4)}label.ol{display:flex;align-items:center}label.ol .ot{margin:4px 0}
+.qc{border:2px solid var(--d);border-radius:12px;padding:10px 14px;margin:10px 0;text-align:left;background:#0003}.qc.bn{border-color:#f2c14e}
+details{text-align:left;margin:10px 0}summary{cursor:pointer;font-size:24px;padding:10px 0}summary span{font-size:16px;opacity:.8;margin-left:8px}
 #qr img{margin:auto;border:10px solid #fff}
 </style></head><body><main id="app">Cargando…</main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
@@ -199,12 +203,38 @@ async function reveal(){
   await updateDoc(live,{s:"reveal",c,scores});
  }catch(e){fail(e)}finally{busy=false}
 }
+const cards=()=>[...document.querySelectorAll(".qc")];
+const sync=c=>{const tf=c.querySelector(".t").value==="2";c.querySelectorAll(".ol").forEach((l,m)=>{l.style.display=tf&&m>1?"none":"";const i=l.querySelector(".ot");
+ if(tf&&m<2){i.value=["Verdadero","Falso"][m];i.disabled=true}else if(i.disabled){i.value="";i.disabled=false}})};
+const read=c=>{const q=c.querySelector(".q").value.trim(),n=c.querySelector(".t").value==="2"?2:4,o=[...c.querySelectorAll(".ot")].slice(0,n).map(i=>i.value.trim()),
+ k=c.querySelector("input[type=radio]:checked"),cc=k?+k.value:-1;return q&&o.every(Boolean)&&cc>=0&&cc<n?{q,o,c:cc}:null};
+const touched=c=>c.querySelector(".q").value.trim()||[...c.querySelectorAll(".ot:not(:disabled)")].some(i=>i.value.trim())||c.querySelector("input[type=radio]:checked");
+const stat=()=>{const cs=cards();for(let r=0;r<5;r++){let n=0;for(let j=0;j<5;j++)if(read(cs[r*5+j]))n++;$("#rs"+r).textContent=n===5?"✓ completa":n+" de 5"}};
+const donde=k=>`la pregunta ${k%5+1} de la ronda ${(k/5|0)+1}`;
+function collect(){const cs=cards(),list=[];
+ for(let k=0;k<25;k++){const x=read(cs[k]);
+  if(x){if(list.length<k)return{error:"Hay un hueco antes de "+donde(k)+". Completa las anteriores."};list.push(x)}
+  else if(touched(cs[k]))return{error:"Falta completar "+donde(k)+": texto, opciones y marcar la correcta."}}
+ if(!list.length)return{error:"Agrega al menos una pregunta."};
+ return{list,text:list.map(x=>x.q+"\n"+x.o.map((o,m)=>(m===x.c?"*":"")+o).join("\n")).join("\n\n")}}
+function fill(list){cards().forEach((c,k)=>{const x=list[k];c.querySelector(".q").value=x?x.q:"";c.querySelector(".t").value=x&&x.o.length===2?"2":"4";sync(c);
+ c.querySelectorAll(".ot").forEach((i,m)=>{if(!i.disabled)i.value=x?x.o[m]||"":""});
+ c.querySelectorAll("input[type=radio]").forEach((r,m)=>r.checked=!!x&&x.c===m)});stat()}
 function setup(){
- view(`<p>Una pregunta por bloque, separadas por una línea vacía. Marca la correcta con *.</p><input id="f" type="file" accept=".txt"><textarea id="p" rows="14"></textarea><button id="new">Abrir mesa nueva (puntos en cero)</button>${L?'<button id="back">Volver a la partida actual</button>':""}`);
- $("#p").value=localStorage.getItem("preguntas")||sample;
+ view(`<p>Completa las 5 rondas: la última pregunta de cada una es la <b>bonus</b> (30 puntos).</p><div id="ed">`+[0,1,2,3,4].map(r=>`<details ${r?"":"open"}><summary>Ronda ${r+1}<span id="rs${r}"></span></summary>`+[0,1,2,3,4].map(j=>{const k=r*5+j;
+  return `<div class="qc ${j===4?"bn":""}"><b>Pregunta ${j+1}${j===4?" ⭐ Bonus (30 puntos)":""}</b><input class="q" placeholder="Escribe la pregunta">
+  <select class="t"><option value="4">Selección múltiple (4 opciones)</option><option value="2">Verdadero o falso</option></select>`+
+  [0,1,2,3].map(m=>`<label class="ol"><input type="radio" name="c${k}" value="${m}" title="Respuesta correcta"><input class="ot" placeholder="Opción ${"ABCD"[m]}"></label>`).join("")+`<small>Marca el círculo de la respuesta correcta.</small></div>`}).join("")+`</details>`).join("")+
+  `</div><details><summary>Importar desde texto o archivo</summary><input id="f" type="file" accept=".txt"><textarea id="p" rows="8" placeholder="Pega aquí tus preguntas"></textarea><button id="imp">Cargar en el formulario</button></details>
+  <button id="sv">Guardar preguntas</button><button id="new">Abrir mesa nueva (puntos en cero)</button>${L?'<button id="back">Volver a la partida actual</button>':""}`);
+ cards().forEach(sync);
+ $("#ed").addEventListener("input",e=>{if(e.target.classList.contains("t"))sync(e.target.closest(".qc"));stat()});
+ try{fill(parse(localStorage.getItem("preguntas")||sample))}catch(e){}
  $("#f").onchange=async e=>$("#p").value=(await e.target.files[0].text()).replace(/\r/g,"");
- $("#new").onclick=async()=>{try{parse($("#p").value);localStorage.setItem("preguntas",$("#p").value);
-  await setDoc(live,{g:String(Date.now()),s:"lobby",i:0,scores:[]});watch()}catch(e){alert(e.message)}};
+ $("#imp").onclick=()=>{try{fill(parse($("#p").value))}catch(e){alert(e.message)}};
+ $("#sv").onclick=()=>{const r=collect();if(r.error)return alert(r.error);localStorage.setItem("preguntas",r.text);alert("Guardadas "+r.list.length+" preguntas.")};
+ $("#new").onclick=async()=>{const r=collect();if(r.error)return alert(r.error);localStorage.setItem("preguntas",r.text);
+  try{await setDoc(live,{g:String(Date.now()),s:"lobby",i:0,scores:[]});watch()}catch(e){fail(e)}};
  if(L)$("#back").onclick=watch;
 }
 let stop;
